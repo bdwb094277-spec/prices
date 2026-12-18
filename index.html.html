@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>كاشف الاسعار</title>
+
+    <!-- تهيئة تطبيق آيفون (iOS Web App / PWA) -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="كاشف الاسعار">
+    <meta name="theme-color" content="#0f766e">
+
+    <!-- أيقونة التطبيق المدمجة (SVG Data URI) -->
+    <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%230f766e'/%3E%3Cpath d='M52 46h42l42 42-46 46-42-42V46z' fill='none' stroke='%23ffffff' stroke-width='12' stroke-linejoin='round'/%3E%3Ccircle cx='72' cy='66' r='8' fill='%23ffffff'/%3E%3C/svg%3E">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%230f766e'/%3E%3Cpath d='M52 46h42l42 42-46 46-42-42V46z' fill='none' stroke='%23ffffff' stroke-width='12' stroke-linejoin='round'/%3E%3Ccircle cx='72' cy='66' r='8' fill='%23ffffff'/%3E%3C/svg%3E">
+
+    <!-- تحميل خط Cairo من Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+
+    <!-- تحميل مكتبة أيقونات Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <!-- تحميل Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        body {
+            font-family: 'Cairo', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #f3f4f6;
+            -webkit-tap-highlight-color: transparent;
+            padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
+        }
+
+        /* مراعاة النوتش / الجزيرة التفاعلية في آيفون */
+        .safe-header {
+            background-color: #0f766e;
+            padding-top: env(safe-area-inset-top);
+        }
+
+        .safe-fab {
+            bottom: calc(1.25rem + env(safe-area-inset-bottom));
+        }
+
+        .number-ltr {
+            direction: ltr;
+            unicode-bidi: isolate;
+        }
+
+        /* إزالة أسهم حقل الأرقام الافتراضية */
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+
+        /* حركة ناعمة للبطاقات والنوافذ */
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(14px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-slide-up {
+            animation: slideUp 0.2s ease-out;
+        }
+    </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col selection:bg-teal-200">
+
+    <!-- 1. الشريط العلوي الثابت (Header) -->
+    <header class="sticky top-0 z-30 safe-header text-white shadow-md">
+        <div class="max-w-2xl mx-auto px-3 py-3 space-y-2.5">
+            
+            <!-- الصف الأول: العنوان + أزرار التقريب والإعدادات -->
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <div class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shadow-inner">
+                        <i class="fa-solid fa-tags text-base"></i>
+                    </div>
+                    <h1 class="text-lg font-extrabold tracking-tight">كاشف الاسعار</h1>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <!-- قائمة التقريب النقدي -->
+                    <select id="roundingSelect" onchange="handleRoundingChange(this.value)"
+                        aria-label="خيار التقريب النقدي"
+                        class="bg-teal-900/80 hover:bg-teal-900 text-white text-xs font-bold border border-teal-400/40 rounded-xl px-2.5 py-2 outline-none cursor-pointer transition">
+                        <option value="0">بدون تقريب</option>
+                        <option value="500">أقرب 500 ل.س</option>
+                        <option value="1000">أقرب 1000 ل.س</option>
+                    </select>
+
+                    <!-- زر الإعدادات (الترس) -->
+                    <button type="button" onclick="openSettingsModal()" aria-label="الإعدادات والنسخ الاحتياطي"
+                        class="w-9 h-9 rounded-xl bg-teal-900/80 hover:bg-teal-950 border border-teal-400/40 flex items-center justify-center transition active:scale-95">
+                        <i class="fa-solid fa-gear text-base"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- الصف الثاني: تعديل سعر الصرف اليومي -->
+            <div class="bg-teal-900/50 border border-teal-400/25 rounded-2xl p-1.5 flex items-center justify-between gap-2">
+                <button type="button" onclick="adjustExchangeRate(-100)"
+                    class="h-10 px-3 rounded-xl bg-white/15 hover:bg-white/25 active:scale-95 text-white font-extrabold text-sm flex items-center justify-center transition number-ltr shrink-0">
+                    -100
+                </button>
+
+                <div class="flex-1 flex items-center justify-center gap-1.5 px-1">
+                    <span class="text-xs text-teal-100 font-bold whitespace-nowrap">الصرف:</span>
+                    <input id="exchangeRateInput" type="number" inputmode="decimal" step="any" min="1"
+                        oninput="handleExchangeRateInput(this.value)"
+                        class="w-24 sm:w-28 bg-white text-teal-950 font-black text-base text-center rounded-xl py-1 px-2 outline-none shadow-sm number-ltr focus:ring-2 focus:ring-teal-300">
+                    <span class="text-xs text-teal-100 font-bold whitespace-nowrap">ل.س</span>
+                </div>
+
+                <button type="button" onclick="adjustExchangeRate(100)"
+                    class="h-10 px-3 rounded-xl bg-white/15 hover:bg-white/25 active:scale-95 text-white font-extrabold text-sm flex items-center justify-center transition number-ltr shrink-0">
+                    +100
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- المحتوى الرئيسي -->
+    <main class="max-w-2xl w-full mx-auto px-3 pt-3.5 flex-1">
+        
+        <!-- 2. شريط البحث الفوري الذكي -->
+        <div class="relative mb-3.5">
+            <i class="fa-solid fa-magnifying-glass absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 text-base pointer-events-none"></i>
+            <input id="searchInput" type="search" autocomplete="off"
+                placeholder="ابحث عن صنف... (مثال: شاي الكورنيش)"
+                oninput="handleSearch(this.value)"
+                class="w-full h-13 py-3.5 pr-11 pl-11 bg-white border border-slate-200 rounded-2xl text-base font-bold text-slate-800 placeholder:text-slate-400 placeholder:font-medium shadow-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 transition">
+            <button id="clearSearchBtn" type="button" onclick="clearSearch()" aria-label="مسح البحث"
+                class="hidden absolute left-3 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 items-center justify-center transition">
+                <i class="fa-solid fa-xmark text-xs"></i>
+            </button>
+        </div>
+
+        <!-- عداد الأصناف -->
+        <div class="flex items-center justify-between px-1 mb-2">
+            <span id="itemsCount" class="text-xs font-bold text-slate-500">0 أصناف</span>
+            <span id="roundingBadge" class="hidden text-xs font-bold text-teal-700 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-lg"></span>
+        </div>
+
+        <!-- 3. قائمة الأصناف (البطاقات) -->
+        <div id="itemsList" class="space-y-2.5"></div>
+
+        <!-- حالة عدم وجود نتائج -->
+        <div id="emptyState" class="hidden text-center py-12 px-4">
+            <div class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-slate-200/70 text-slate-400 flex items-center justify-center">
+                <i class="fa-solid fa-box-open text-2xl"></i>
+            </div>
+            <p id="emptyStateTitle" class="text-base font-extrabold text-slate-700 mb-1">لا توجد أصناف مطابقة</p>
+            <p id="emptyStateDesc" class="text-xs text-slate-500">جرّب البحث بكلمة أخرى أو أضف صنفاً جديداً من الزر بالأسفل.</p>
+        </div>
+    </main>
+
+    <!-- 4. زر "إضافة صنف جديد" العائم -->
+    <button type="button" onclick="openItemModal()"
+        class="fixed safe-fab left-1/2 -translate-x-1/2 z-20 bg-teal-700 hover:bg-teal-800 active:scale-95 text-white font-extrabold text-base px-7 py-3.5 rounded-full shadow-lg shadow-teal-900/35 flex items-center gap-2.5 transition">
+        <i class="fa-solid fa-plus text-lg"></i>
+        <span>إضافة صنف جديد</span>
+    </button>
+
+    <!-- نافذة إضافة / تعديل صنف -->
+    <div id="itemModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-3xl p-5 shadow-2xl animate-slide-up">
+            <div class="flex items-center justify-between mb-4">
+                <h2 id="itemModalTitle" class="text-lg font-extrabold text-slate-800">إضافة صنف جديد</h2>
+                <button type="button" onclick="closeItemModal()" aria-label="إغلاق"
+                    class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form onsubmit="saveItem(event)" class="space-y-4">
+                <input type="hidden" id="editItemId">
+
+                <div>
+                    <label for="itemNameInput" class="block text-xs font-bold text-slate-600 mb-1.5">اسم الصنف</label>
+                    <input id="itemNameInput" type="text" required placeholder="مثال: شاي كورنيش"
+                        class="w-full h-12 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-base font-bold text-slate-800 outline-none focus:bg-white focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 transition">
+                </div>
+
+                <div>
+                    <label for="itemPriceInput" class="block text-xs font-bold text-slate-600 mb-1.5">السعر بالدولار ($)</label>
+                    <input id="itemPriceInput" type="number" inputmode="decimal" step="any" min="0.01" required placeholder="مثال: 6"
+                        oninput="updateModalPreview()"
+                        class="w-full h-12 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-base font-black text-slate-800 number-ltr text-right outline-none focus:bg-white focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 transition">
+                </div>
+
+                <!-- معاينة فورية للسعر بالليرة السورية -->
+                <div class="bg-teal-50 border border-teal-100 rounded-2xl p-3 flex items-center justify-between">
+                    <span class="text-xs font-bold text-teal-800">السعر بالليرة السورية:</span>
+                    <span id="modalSypPreview" class="text-lg font-black text-teal-700 number-ltr">0 ل.س</span>
+                </div>
+
+                <div class="flex items-center gap-2 pt-1">
+                    <button type="submit"
+                        class="flex-1 h-12 bg-teal-700 hover:bg-teal-800 active:scale-95 text-white font-extrabold rounded-xl transition">
+                        حفظ الصنف
+                    </button>
+                    <button type="button" onclick="closeItemModal()"
+                        class="px-4 h-12 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition">
+                        إلغاء
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- نافذة تأكيد الحذف (بدلاً من confirm) -->
+    <div id="deleteModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4">
+        <div class="bg-white w-full max-w-xs rounded-3xl p-5 shadow-2xl animate-slide-up text-center">
+            <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center">
+                <i class="fa-solid fa-trash-can text-lg"></i>
+            </div>
+            <h3 class="text-base font-extrabold text-slate-800 mb-1">حذف الصنف</h3>
+            <p class="text-xs text-slate-500 mb-4">هل أنت متأكد من حذف <strong id="deleteItemName" class="text-slate-800"></strong>؟</p>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="confirmDeleteItem()"
+                    class="flex-1 h-11 bg-rose-600 hover:bg-rose-700 text-white font-extrabold rounded-xl transition">
+                    نعم، احذف
+                </button>
+                <button type="button" onclick="closeDeleteModal()"
+                    class="flex-1 h-11 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition">
+                    إلغاء
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. نافذة الإعدادات والنسخ الاحتياطي (JSON) وتثبيت آيفون -->
+    <div id="settingsModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-3xl p-5 shadow-2xl animate-slide-up max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-lg font-extrabold text-slate-800">الإعدادات والنسخ الاحتياطي</h2>
+                <button type="button" onclick="closeSettingsModal()" aria-label="إغلاق"
+                    class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <p class="text-xs text-slate-500 leading-relaxed mb-4">
+                يتم حفظ جميع الأصناف وسعر الصرف تلقائياً على هذا الجهاز. يمكنك تصدير نسخة احتياطية كملف JSON لحفظها أو نقلها إلى جهاز آخر.
+            </p>
+
+            <div class="space-y-2.5">
+                <button type="button" onclick="exportBackup()"
+                    class="w-full h-12 bg-teal-700 hover:bg-teal-800 active:scale-95 text-white font-bold rounded-xl flex items-center justify-center gap-2 transition">
+                    <i class="fa-solid fa-download"></i>
+                    <span>تصدير نسخة احتياطية (JSON)</span>
+                </button>
+
+                <label class="w-full h-12 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl flex items-center justify-center gap-2 cursor-pointer transition">
+                    <i class="fa-solid fa-upload text-teal-700"></i>
+                    <span>استيراد نسخة احتياطية (JSON)</span>
+                    <input type="file" accept=".json" class="hidden" onchange="importBackup(event)">
+                </label>
+            </div>
+
+            <!-- تعليمات التثبيت على الآيفون -->
+            <div class="mt-5 pt-4 border-t border-slate-100">
+                <div class="flex items-center gap-2 mb-2 text-slate-800 font-extrabold text-sm">
+                    <i class="fa-brands fa-apple text-lg"></i>
+                    <span>تثبيت على الآيفون (Safari)</span>
+                </div>
+                <ol class="text-xs text-slate-600 space-y-1.5 list-decimal list-inside leading-relaxed bg-teal-50/70 border border-teal-100 rounded-2xl p-3">
+                    <li>افتح رابط التطبيق في متصفح <strong>Safari</strong>.</li>
+                    <li>اضغط على زر <strong>المشاركة</strong> <i class="fa-solid fa-arrow-up-from-bracket text-teal-700 mx-0.5"></i> أسفل الشاشة.</li>
+                    <li>اختر <strong>"إضافة إلى الشاشة الرئيسية"</strong> ثم اضغط <strong>إضافة</strong>.</li>
+                </ol>
+            </div>
+        </div>
+    </div>
+
+    <!-- رسالة تنبيه عائمة (Toast) -->
+    <div id="toast" class="fixed top-24 left-1/2 -translate-x-1/2 z-[60] hidden bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-xl transition"></div>
+
+    <!-- جميع أكواد JavaScript داخل وسم script مغلق وسليم تماماً -->
+    <script>
+        const STORAGE_KEY = 'kashef_alasaar_data_v1';
+
+        // البيانات الافتراضية عند التشغيل لأول مرة
+        const DEFAULT_ITEMS = [
+            { id: '1', name: 'شاي كورنيش', priceUsd: 6 },
+            { id: '2', name: 'سكر أبيض', priceUsd: 1 },
+            { id: '3', name: 'زيت نباتي 1 لتر', priceUsd: 2.2 },
+            { id: '4', name: 'قهوة وسط', priceUsd: 4.5 }
+        ];
+
+        // حالة التطبيق
+        let state = {
+            exchangeRate: 15300,
+            rounding: 0,
+            items: [...DEFAULT_ITEMS]
+        };
+
+        let searchQuery = '';
+        let itemToDeleteId = null;
+        let toastTimer = null;
+
+        // تطبيع النص العربي للبحث الذكي
+        function normalizeArabic(text) {
+            if (!text) return '';
+            return String(text)
+                .toLowerCase()
+                // إزالة التشكيل والتطويل
+                .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+                // توحيد الهمزات
+                .replace(/[أإآ]/g, 'ا')
+                // توحيد التاء المربوطة
+                .replace(/ة/g, 'ه')
+                // توحيد الألف المقصورة
+                .replace(/ى/g, 'ي')
+                // تجاهل "ال" التعريف في بداية كل كلمة
+                .split(/\s+/)
+                .map(word => word.startsWith('ال') && word.length > 2 ? word.slice(2) : word)
+                .join(' ')
+                .trim();
+        }
+
+        // تحميل البيانات من localStorage
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (typeof parsed.exchangeRate === 'number' && parsed.exchangeRate > 0) {
+                        state.exchangeRate = parsed.exchangeRate;
+                    }
+                    if ([0, 500, 1000].includes(Number(parsed.rounding))) {
+                        state.rounding = Number(parsed.rounding);
+                    }
+                    if (Array.isArray(parsed.items)) {
+                        state.items = parsed.items;
+                    }
+                }
+            } catch (e) {
+                console.warn('تعذر قراءة البيانات المحفوظة، سيتم استخدام القيم الافتراضية.');
+            }
+
+            document.getElementById('exchangeRateInput').value = state.exchangeRate;
+            document.getElementById('roundingSelect').value = String(state.rounding);
+        }
+
+        // حفظ البيانات في localStorage
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (e) {
+                showToast('تعذر حفظ البيانات على الجهاز');
+            }
+        }
+
+        // حساب السعر بالليرة السورية مع خيار التقريب
+        function calculateSyp(priceUsd) {
+            const raw = Number(priceUsd) * Number(state.exchangeRate);
+            if (!isFinite(raw) || raw < 0) return 0;
+            if (state.rounding > 0) {
+                return Math.round(raw / state.rounding) * state.rounding;
+            }
+            return Math.round(raw);
+        }
+
+        // تنسيق الأرقام بفواصل الآلاف
+        function formatNumber(num) {
+            return Number(num).toLocaleString('en-US');
+        }
+
+        // منع ثغرات XSS عند عرض الأسماء
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        // عرض قائمة الأصناف
+        function renderItems() {
+            const listEl = document.getElementById('itemsList');
+            const emptyEl = document.getElementById('emptyState');
+            const countEl = document.getElementById('itemsCount');
+            const roundingBadge = document.getElementById('roundingBadge');
+
+            // شارة التقريب
+            if (state.rounding > 0) {
+                roundingBadge.textContent = `مقرب لأقرب ${formatNumber(state.rounding)} ل.س`;
+                roundingBadge.classList.remove('hidden');
+            } else {
+                roundingBadge.classList.add('hidden');
+            }
+
+            // تصفية الأصناف بالبحث الذكي
+            const normQuery = normalizeArabic(searchQuery);
+            const filtered = state.items.filter(item => {
+                if (!normQuery) return true;
+                return normalizeArabic(item.name).includes(normQuery);
+            });
+
+            countEl.textContent = normQuery
+                ? `النتائج: ${filtered.length} من ${state.items.length}`
+                : `عدد الأصناف: ${state.items.length}`;
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = '';
+                emptyEl.classList.remove('hidden');
+                return;
+            }
+
+            emptyEl.classList.add('hidden');
+            listEl.innerHTML = filtered.map(item => {
+                const sypPrice = calculateSyp(item.priceUsd);
+                return `
+                    <article class="bg-white border border-slate-200/80 rounded-2xl p-3.5 shadow-sm flex items-center justify-between gap-3 animate-slide-up">
+                        <div class="min-w-0 flex-1">
+                            <h3 class="text-base sm:text-lg font-extrabold text-slate-800 truncate">${escapeHtml(item.name)}</h3>
+                            <div class="flex items-center gap-2 mt-1">
+                                <span class="text-xs font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-lg number-ltr">$${formatNumber(item.priceUsd)}</span>
+                                <div class="flex items-center gap-1">
+                                    <button type="button" onclick="openItemModal('${item.id}')" aria-label="تعديل ${escapeHtml(item.name)}"
+                                        class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-teal-50 text-slate-500 hover:text-teal-700 flex items-center justify-center transition">
+                                        <i class="fa-solid fa-pen text-[11px]"></i>
+                                    </button>
+                                    <button type="button" onclick="openDeleteModal('${item.id}')" aria-label="حذف ${escapeHtml(item.name)}"
+                                        class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 flex items-center justify-center transition">
+                                        <i class="fa-solid fa-trash text-[11px]"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="text-left shrink-0 bg-teal-50/70 border border-teal-100 rounded-xl px-3 py-2">
+                            <div class="text-xl sm:text-2xl font-black text-teal-800 leading-none number-ltr">${formatNumber(sypPrice)}</div>
+                            <div class="text-[11px] font-bold text-teal-600 mt-1 text-center">ل.س</div>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+        }
+
+        // تحديث سعر الصرف من الإدخال المباشر
+        function handleExchangeRateInput(val) {
+            const num = parseFloat(val);
+            if (!isNaN(num) && num > 0) {
+                state.exchangeRate = num;
+                saveState();
+                renderItems();
+                updateModalPreview();
+            }
+        }
+
+        // تعديل سعر الصرف بالأزرار السريعة (-100 / +100)
+        function adjustExchangeRate(delta) {
+            const next = Math.max(100, Number(state.exchangeRate) + delta);
+            state.exchangeRate = next;
+            document.getElementById('exchangeRateInput').value = next;
+            saveState();
+            renderItems();
+            updateModalPreview();
+        }
+
+        // تغيير خيار التقريب النقدي
+        function handleRoundingChange(val) {
+            state.rounding = Number(val) || 0;
+            saveState();
+            renderItems();
+            updateModalPreview();
+        }
+
+        // البحث الفوري
+        function handleSearch(val) {
+            searchQuery = val;
+            const clearBtn = document.getElementById('clearSearchBtn');
+            if (val.length > 0) {
+                clearBtn.classList.remove('hidden');
+                clearBtn.classList.add('flex');
+            } else {
+                clearBtn.classList.add('hidden');
+                clearBtn.classList.remove('flex');
+            }
+            renderItems();
+        }
+
+        function clearSearch() {
+            const input = document.getElementById('searchInput');
+            input.value = '';
+            handleSearch('');
+            input.focus();
+        }
+
+        // فتح نافذة إضافة أو تعديل صنف
+        function openItemModal(id = null) {
+            const modal = document.getElementById('itemModal');
+            const title = document.getElementById('itemModalTitle');
+            const idInput = document.getElementById('editItemId');
+            const nameInput = document.getElementById('itemNameInput');
+            const priceInput = document.getElementById('itemPriceInput');
+
+            if (id) {
+                const item = state.items.find(i => i.id === id);
+                if (!item) return;
+                title.textContent = 'تعديل الصنف';
+                idInput.value = item.id;
+                nameInput.value = item.name;
+                priceInput.value = item.priceUsd;
+            } else {
+                title.textContent = 'إضافة صنف جديد';
+                idInput.value = '';
+                nameInput.value = '';
+                priceInput.value = '';
+            }
+
+            updateModalPreview();
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => nameInput.focus(), 50);
+        }
+
+        function closeItemModal() {
+            const modal = document.getElementById('itemModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // معاينة السعر بالليرة داخل النافذة
+        function updateModalPreview() {
+            const priceUsd = parseFloat(document.getElementById('itemPriceInput').value);
+            const previewEl = document.getElementById('modalSypPreview');
+            if (!isNaN(priceUsd) && priceUsd > 0) {
+                previewEl.textContent = `${formatNumber(calculateSyp(priceUsd))} ل.س`;
+            } else {
+                previewEl.textContent = '0 ل.س';
+            }
+        }
+
+        // حفظ الصنف (جديد أو معدل)
+        function saveItem(event) {
+            event.preventDefault();
+            const id = document.getElementById('editItemId').value;
+            const name = document.getElementById('itemNameInput').value.trim();
+            const priceUsd = parseFloat(document.getElementById('itemPriceInput').value);
+
+            if (!name || isNaN(priceUsd) || priceUsd <= 0) {
+                showToast('الرجاء إدخال اسم الصنف وسعر صحيح بالدولار');
+                return;
+            }
+
+            if (id) {
+                const index = state.items.findIndex(i => i.id === id);
+                if (index !== -1) {
+                    state.items[index] = { id, name, priceUsd };
+                    showToast('تم تحديث الصنف بنجاح');
+                }
+            } else {
+                state.items.unshift({
+                    id: String(Date.now()),
+                    name,
+                    priceUsd
+                });
+                showToast('تمت إضافة الصنف بنجاح');
+            }
+
+            saveState();
+            renderItems();
+            closeItemModal();
+        }
+
+        // نافذة تأكيد الحذف
+        function openDeleteModal(id) {
+            const item = state.items.find(i => i.id === id);
+            if (!item) return;
+            itemToDeleteId = id;
+            document.getElementById('deleteItemName').textContent = item.name;
+            const modal = document.getElementById('deleteModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeDeleteModal() {
+            itemToDeleteId = null;
+            const modal = document.getElementById('deleteModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function confirmDeleteItem() {
+            if (itemToDeleteId) {
+                state.items = state.items.filter(i => i.id !== itemToDeleteId);
+                saveState();
+                renderItems();
+                showToast('تم حذف الصنف');
+            }
+            closeDeleteModal();
+        }
+
+        // نافذة الإعدادات والنسخ الاحتياطي
+        function openSettingsModal() {
+            const modal = document.getElementById('settingsModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeSettingsModal() {
+            const modal = document.getElementById('settingsModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // تصدير نسخة احتياطية JSON
+        function exportBackup() {
+            try {
+                const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                const dateStr = new Date().toISOString().slice(0, 10);
+                a.href = url;
+                a.download = `kashef-alasaar-${dateStr}.json`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                showToast('تم تصدير النسخة الاحتياطية');
+            } catch (e) {
+                showToast('حدث خطأ أثناء التصدير');
+            }
+        }
+
+        // استيراد نسخة احتياطية JSON
+        function importBackup(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (!Array.isArray(parsed.items)) {
+                        throw new Error('صيغة غير صالحة');
+                    }
+                    state.items = parsed.items;
+                    if (typeof parsed.exchangeRate === 'number' && parsed.exchangeRate > 0) {
+                        state.exchangeRate = parsed.exchangeRate;
+                    }
+                    if ([0, 500, 1000].includes(Number(parsed.rounding))) {
+                        state.rounding = Number(parsed.rounding);
+                    }
+                    saveState();
+                    document.getElementById('exchangeRateInput').value = state.exchangeRate;
+                    document.getElementById('roundingSelect').value = String(state.rounding);
+                    renderItems();
+                    closeSettingsModal();
+                    showToast('تم استيراد البيانات بنجاح');
+                } catch (err) {
+                    showToast('الملف غير صالح، يرجى اختيار ملف JSON صحيح');
+                } finally {
+                    event.target.value = '';
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // إظهار رسالة تنبيه عائمة
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 2500);
+        }
+
+        // إنشاء Web App Manifest ديناميكياً لتطبيق PWA
+        (function attachManifest() {
+            const iconSvg = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%230f766e'/%3E%3Cpath d='M52 46h42l42 42-46 46-42-42V46z' fill='none' stroke='%23ffffff' stroke-width='12' stroke-linejoin='round'/%3E%3Ccircle cx='72' cy='66' r='8' fill='%23ffffff'/%3E%3C/svg%3E";
+            const manifest = {
+                name: 'كاشف الاسعار',
+                short_name: 'كاشف الاسعار',
+                start_url: '.',
+                display: 'standalone',
+                background_color: '#0f766e',
+                theme_color: '#0f766e',
+                icons: [
+                    { src: iconSvg, sizes: '180x180', type: 'image/svg+xml', purpose: 'any maskable' }
+                ]
+            };
+            try {
+                const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+                const link = document.createElement('link');
+                link.rel = 'manifest';
+                link.href = URL.createObjectURL(blob);
+                document.head.appendChild(link);
+            } catch (e) {}
+        })();
+
+        // تشغيل التطبيق عند تحميل الصفحة
+        window.addEventListener('DOMContentLoaded', function() {
+            loadState();
+            renderItems();
+        });
+    </script>
+</body>
+</html>
